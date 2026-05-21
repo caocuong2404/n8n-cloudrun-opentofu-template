@@ -1,0 +1,83 @@
+# ============================================================================
+# Copy this file to terraform.tfvars and fill in values for your environment.
+#   cp terraform.tfvars.example terraform.tfvars
+#
+# terraform.tfvars is gitignored. Never commit real deployment values.
+#
+# Secrets do not go in this file. Pass them via TF_VAR_* environment variables
+# or a secret manager wrapper at apply time.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Required
+# ----------------------------------------------------------------------------
+
+project = "replace-with-your-gcp-project"
+
+# Pin an official n8n version for repeatable infrastructure.
+image_tag = "1.92.0"
+
+# SMTP login email for n8n account/invite emails.
+smtp_user = "noreply@example.com"
+
+# ----------------------------------------------------------------------------
+# Recommended defaults
+# ----------------------------------------------------------------------------
+
+region               = "asia-southeast1"
+cloudsql_zone        = "asia-southeast1-a"
+domain_name          = "n8n.example.com"
+cloudflare_zone_name = "example.com"
+
+# Set this when your Cloudflare token can access multiple accounts.
+cloudflare_account_id = ""
+
+# ----------------------------------------------------------------------------
+# Optional overrides
+# ----------------------------------------------------------------------------
+
+# service_name        = "n8n"
+# image_repository    = "docker.n8n.io/n8nio/n8n"
+# image_digest        = ""
+# db_tier             = "db-custom-1-3840"
+# db_disk_size_gb     = 20
+# db_disk_size_max_gb = 100
+# smtp_host           = "smtp.example.com"
+# smtp_port           = "587"
+# smtp_sender         = "\"n8n\" <noreply@example.com>"
+# smtp_dkim_target    = ""
+
+# Generate with: age-keygen -o ~/.config/age/n8n-backup.txt
+# Keep the private key offline. Only the public key (age1...) goes here.
+# age_recipient = ""
+
+# ----------------------------------------------------------------------------
+# Toggles
+# ----------------------------------------------------------------------------
+
+# Optional Artifact Registry mirror. Leave false for direct official image use.
+enable_ar_mirror = false
+
+# Optional Cloud Run custom domain mapping. Requires Google Search Console
+# ownership verification for the hostname or parent domain.
+enable_domain_mapping = false
+
+# Optional cross-cloud backup mirror job. When true, also set target.
+enable_cross_cloud_mirror = false
+# cross_cloud_mirror_target = "s3:n8n-backups-mirror"
+
+labels = {
+  app        = "n8n"
+  managed_by = "opentofu"
+  env        = "prod"
+}
+
+# ============================================================================
+# Secrets via environment variables
+# ============================================================================
+#
+# export TF_VAR_cloudflare_api_token="..."
+# export TF_VAR_smtp_pass="..."
+#
+# Optional, only when using a private container registry workflow:
+# export TF_VAR_image_pull_token="..."

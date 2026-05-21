@@ -1,0 +1,25 @@
+# OpenTofu / Terraform local state and plan artifacts
+**/.terraform/
+**/.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# tfvars: secrets and per-env values stay local
+*.tfvars
+!*.tfvars.example
+**/.op.env
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# CLI output / scratch
+.terraformrc
+terraform.rc
+.tofu/
+
+# OS
+.DS_Store

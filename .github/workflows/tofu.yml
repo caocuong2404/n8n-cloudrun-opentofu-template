@@ -1,0 +1,135 @@
+name: tofu
+
+on:
+  pull_request:
+    paths:
+      - '**/*.tf'
+      - '**/*.tfvars.example'
+      - '.github/workflows/tofu.yml'
+  push:
+    branches: [main]
+    paths:
+      - '**/*.tf'
+      - '**/*.tfvars.example'
+      - '.github/workflows/tofu.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+env:
+  TOFU_WORKING_DIR: environments/prod
+
+jobs:
+  fmt:
+    name: tofu fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.0
+
+      - name: tofu fmt -check
+        run: tofu fmt -check -recursive
+
+  validate:
+    name: tofu validate
+    runs-on: ubuntu-latest
+    needs: fmt
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.0
+
+      - name: tofu init -backend=false (prod)
+        working-directory: ${{ env.TOFU_WORKING_DIR }}
+        run: tofu init -backend=false
+
+      - name: tofu validate (prod)
+        working-directory: ${{ env.TOFU_WORKING_DIR }}
+        run: tofu validate
+
+      - name: tofu init -backend=false (examples/minimal)
+        working-directory: examples/minimal
+        run: tofu init -backend=false
+
+      - name: tofu validate (examples/minimal)
+        working-directory: examples/minimal
+        run: tofu validate
+
+  scan:
+    name: trivy + checkov
+    runs-on: ubuntu-latest
+    needs: validate
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: trivy config
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: table
+          exit-code: '0'
+          severity: HIGH,CRITICAL
+
+      - name: checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform
+          quiet: true
+          soft_fail: true
+
+  plan:
+    name: tofu plan
+    runs-on: ubuntu-latest
+    needs: scan
+    if: github.event_name == 'pull_request'
+    environment: tofu-plan
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_TF_SERVICE_ACCOUNT }}
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.10.0
+
+      - name: tofu init
+        working-directory: ${{ env.TOFU_WORKING_DIR }}
+        run: |
+          tofu init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="prefix=n8n/prod"
+
+      - name: tofu plan
+        working-directory: ${{ env.TOFU_WORKING_DIR }}
+        env:
+          TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TF_VAR_smtp_pass: ${{ secrets.SMTP_PASS }}
+          TF_VAR_image_pull_token: ${{ secrets.IMAGE_PULL_TOKEN }}
+        run: tofu plan -no-color -out=tfplan
+
+      - name: Render plan summary
+        working-directory: ${{ env.TOFU_WORKING_DIR }}
+        run: tofu show -no-color tfplan | tee plan.txt
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: |
+            ${{ env.TOFU_WORKING_DIR }}/tfplan
+            ${{ env.TOFU_WORKING_DIR }}/plan.txt
+          retention-days: 7
